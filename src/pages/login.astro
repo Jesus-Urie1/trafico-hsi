@@ -1,0 +1,11 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import LoginForm from "@/components/LoginForm";
+import { getBrandingSettings } from "@/lib/branding";
+
+const branding = await getBrandingSettings();
+---
+
+<Layout title="Inicio de Sesión">
+  <LoginForm branding={branding} client:load />
+</Layout>

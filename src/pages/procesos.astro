@@ -1,0 +1,15 @@
+---
+import { getUserFromRequest } from "@/lib/auth";
+
+const user = await getUserFromRequest(Astro);
+
+if (!user) {
+  return Astro.redirect("/login");
+}
+
+if (user.role === "admin") {
+  return Astro.redirect("/configuracion");
+}
+
+return Astro.redirect("/formularios");
+---

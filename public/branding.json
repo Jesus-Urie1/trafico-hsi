@@ -1,0 +1,7 @@
+{
+  "primaryColor": "#4F7FA6",
+  "appIconBackgroundColor": "#FFFFFF",
+  "loginLogoUrl": "/api/branding/assets/logo.webp",
+  "appIconUrl": "/api/branding/assets/icon.webp",
+  "version": 1
+}

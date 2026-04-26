@@ -1,0 +1,46 @@
+---
+import { prisma } from "@/lib/prisma";
+
+const FORM_ID = "main_form";
+
+const search = new URL(Astro.request.url).searchParams;
+const dataJson = search.get("data");
+
+if (!dataJson) {
+  return Astro.redirect(`/alertas?error=missing-data`);
+}
+
+let data;
+try {
+  data = JSON.parse(dataJson);
+} catch (err) {
+  console.error("JSON inválido:", err);
+  return Astro.redirect(`/alertas?error=invalid-json`);
+}
+
+try {
+  await prisma.$transaction(
+    data.map((item) =>
+      prisma.alertConfig.upsert({
+        where: {
+          formId_fieldId: {
+            formId: FORM_ID,
+            fieldId: item.fieldId,
+          },
+        },
+        update: { enabled: item.enabled },
+        create: {
+          formId: FORM_ID,
+          fieldId: item.fieldId,
+          enabled: item.enabled,
+        },
+      }),
+    ),
+  );
+} catch (err) {
+  console.error("Error guardando alertas:", err);
+  return Astro.redirect(`/alertas?error=save-failed`);
+}
+
+return Astro.redirect(`/alertas`);
+---

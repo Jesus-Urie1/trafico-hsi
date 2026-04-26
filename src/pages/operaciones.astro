@@ -1,0 +1,69 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import RegistrosTable from "@/components/RegistrosTable.jsx";
+import { getUserFromRequest } from "@/lib/auth";
+import { getFormForUser } from "@/lib/forms";
+import { ensureReferencesForm, REFERENCES_FORM_ID } from "@/lib/referenceForm";
+import { prisma } from "@/lib/prisma";
+
+const user = await getUserFromRequest(Astro);
+
+await ensureReferencesForm();
+
+const form = await getFormForUser(user, REFERENCES_FORM_ID, {
+  include: {
+    fields: {
+      orderBy: { order: "asc" },
+      include: { options: { orderBy: { order: "asc" } } },
+    },
+  },
+});
+
+if (!form) {
+  return Astro.redirect("/formularios");
+}
+
+let responses = await prisma.formResponse.findMany({
+  where: { formId: REFERENCES_FORM_ID },
+  orderBy: { createdAt: "desc" },
+});
+
+if (user?.role === "client") {
+  const clienteField = form.fields.find(
+    (field) =>
+      field.type === "select" &&
+      field.label.trim().toLowerCase() === "cliente",
+  );
+
+  if (clienteField && user.clientName) {
+    responses = responses.filter(
+      (response) => response.data?.[clienteField.id] === user.clientName,
+    );
+  } else {
+    responses = [];
+  }
+}
+
+if (user?.role === "executive" && user?.canViewAllRecords === false) {
+  responses = responses.filter((response) => response.userId === user.id);
+}
+---
+
+<Layout title="Operaciones">
+  <Navbar>
+    <RegistrosTable
+      user={user}
+      formId={REFERENCES_FORM_ID}
+      formName={form.name || "Referencias"}
+      formMode={form.accessMode}
+      initialFields={form.fields}
+      initialRows={responses}
+      pageTitle="Operaciones"
+      pageCopy="Referencias configurables con el mismo constructor de formularios, archivos y estatus de Flow."
+      newRecordHref="/operaciones/nueva"
+      recordHrefBase="/operaciones"
+      client:load
+    />
+  </Navbar>
+</Layout>

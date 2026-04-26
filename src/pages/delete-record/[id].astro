@@ -1,0 +1,70 @@
+---
+import { prisma } from "@/lib/prisma";
+import { canUserAccessForm } from "@/lib/forms";
+import { getUserFromRequest } from "@/lib/auth";
+import { createActivityNotifications } from "@/lib/activity";
+import { sendActivityPushNotifications } from "@/lib/activityPush";
+import { publishNotificationsCreated, publishRecordRemove } from "@/lib/realtime";
+
+const { id } = Astro.params;
+const actor = await getUserFromRequest(Astro);
+const formIdFromQuery = Astro.url.searchParams.get("formId");
+
+try {
+  const prev = await prisma.formResponse.findUnique({
+    where: { id },
+  });
+
+  if (!prev) return Astro.redirect("/formularios");
+
+  const canEdit = await canUserAccessForm(actor, prev.formId, "edit");
+  if (!canEdit) return Astro.redirect(`/formularios/${prev.formId}/registros`);
+
+  const form = await prisma.form.findUnique({
+    where: { id: prev.formId },
+    include: {
+      fields: {
+        orderBy: { order: "asc" },
+      },
+    },
+  });
+
+  if (!form) return Astro.redirect("/formularios");
+
+  const clienteField = form.fields.find(
+    (f) => f.type === "select" && f.label.trim().toLowerCase() === "cliente",
+  );
+  const prevClient = clienteField ? prev.data?.[clienteField.id] : null;
+
+  await prisma.formResponse.delete({
+    where: { id },
+  });
+
+  const createdNotifications = await createActivityNotifications({
+    type: "record-deleted",
+    actor,
+    fields: form.fields,
+    row: prev,
+    previousRow: prev,
+  });
+
+  publishRecordRemove({
+    recordId: id,
+    formId: prev.formId,
+    clientName: prevClient,
+    recordUserId: prev.userId,
+  });
+  publishNotificationsCreated(createdNotifications);
+  sendActivityPushNotifications(createdNotifications).catch((pushError) => {
+    console.error("DELETE /delete-record/:id push", pushError);
+  });
+} catch (error) {
+  console.error("Error eliminando registro:", error);
+}
+
+if (formIdFromQuery) {
+  return Astro.redirect(`/formularios/${formIdFromQuery}/registros`);
+}
+
+return Astro.redirect("/formularios");
+---

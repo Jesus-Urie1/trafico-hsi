@@ -1,0 +1,16 @@
+---
+import { getUserFromRequest } from "@/lib/auth";
+import { ensureCustomsClearanceTemplate } from "@/lib/customsClearanceTemplate";
+import { publishFormSummaryUpdated } from "@/lib/realtime";
+
+const user = await getUserFromRequest(Astro);
+
+if (user?.role !== "admin") {
+  return Astro.redirect("/formularios");
+}
+
+const form = await ensureCustomsClearanceTemplate();
+publishFormSummaryUpdated(form);
+
+return Astro.redirect(`/configuracion?formId=${form.id}`);
+---

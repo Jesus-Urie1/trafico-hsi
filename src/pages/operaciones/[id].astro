@@ -1,0 +1,108 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import FormRegistro from "@/components/FormRegistro.jsx";
+import { getUserFromRequest } from "@/lib/auth";
+import { getFormForUser } from "@/lib/forms";
+import { ensureReferencesForm, REFERENCES_FORM_ID } from "@/lib/referenceForm";
+import { prisma } from "@/lib/prisma";
+
+const { id } = Astro.params;
+const user = await getUserFromRequest(Astro);
+
+await ensureReferencesForm();
+
+const form = await getFormForUser(user, REFERENCES_FORM_ID, {
+  include: {
+    fields: {
+      orderBy: { order: "asc" },
+      include: { options: { orderBy: { order: "asc" } } },
+    },
+  },
+});
+
+if (!form) {
+  return Astro.redirect("/formularios");
+}
+
+const response = await prisma.formResponse.findUnique({
+  where: { id },
+});
+
+if (!response || response.formId !== REFERENCES_FORM_ID) {
+  return Astro.redirect("/operaciones");
+}
+
+if (user?.role === "executive" && user?.canViewAllRecords === false && response.userId !== user.id) {
+  return Astro.redirect("/operaciones");
+}
+
+if (user?.role === "client") {
+  const clienteField = form.fields.find(
+    (field) =>
+      field.type === "select" &&
+      field.label.trim().toLowerCase() === "cliente",
+  );
+
+  if (!clienteField || response.data?.[clienteField.id] !== user.clientName) {
+    return Astro.redirect("/operaciones");
+  }
+}
+
+const files = await prisma.file.findMany({
+  where: {
+    formResponseId: id,
+  },
+});
+
+const filesByField = files.reduce((acc, file) => {
+  acc[file.fieldId] ??= [];
+  acc[file.fieldId].push(file);
+  return acc;
+}, {});
+
+const initialValues = {};
+for (const field of form.fields) {
+  const raw = response?.data?.[field.id];
+
+  if (field.type === "file") {
+    initialValues[field.id] = {
+      existing: filesByField[field.id] || [],
+      pending: [],
+    };
+    continue;
+  }
+
+  if (field.type === "select" && field.config?.multiple) {
+    if (Array.isArray(raw)) initialValues[field.id] = raw;
+    else if (typeof raw === "string" && raw.trim()) initialValues[field.id] = [raw];
+    else initialValues[field.id] = [];
+    continue;
+  }
+
+  if (field.type === "chat") {
+    initialValues[field.id] = Array.isArray(raw) ? raw : [];
+    continue;
+  }
+
+  initialValues[field.id] = raw ?? "";
+}
+---
+
+<Layout title="Detalle de referencia">
+  <Navbar>
+    <FormRegistro
+      id={id}
+      formId={REFERENCES_FORM_ID}
+      formName={form.name || "Referencias"}
+      formMode={form.accessMode}
+      user={user}
+      initialFields={form.fields}
+      initialValues={initialValues}
+      successRedirect="/operaciones"
+      newTitle="Nueva referencia"
+      detailTitle="Detalle de referencia"
+      client:load
+    />
+  </Navbar>
+</Layout>

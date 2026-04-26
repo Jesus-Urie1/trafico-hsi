@@ -1,0 +1,37 @@
+---
+import { prisma } from "@/lib/prisma";
+import { getUserFromRequest } from "@/lib/auth";
+
+const url = new URL(Astro.request.url);
+const token = url.searchParams.get("token");
+const currentUser = await getUserFromRequest(Astro);
+
+if (!token || !currentUser) {
+  return Astro.redirect("/notificaciones?error=Token inválido");
+}
+
+const tokenData =
+  currentUser.role === "admin"
+    ? {
+        active: true,
+        userId: null,
+        platform: "web-admin",
+      }
+    : {
+        active: true,
+        userId: currentUser.id,
+        platform: "web",
+      };
+
+// Guardar en DB
+await prisma.fcmToken.upsert({
+  where: { token },
+  update: tokenData,
+  create: {
+    token,
+    ...tokenData,
+  },
+});
+
+return Astro.redirect("/notificaciones");
+---

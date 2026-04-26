@@ -1,0 +1,15 @@
+---
+import { prisma } from "@/lib/prisma";
+
+const { id } = Astro.params;
+const response = await prisma.formResponse.findUnique({
+  where: { id },
+  select: { id: true, formId: true },
+});
+
+if (!response) {
+  return Astro.redirect("/formularios");
+}
+
+return Astro.redirect(`/formularios/${response.formId}/registro/${response.id}`);
+---

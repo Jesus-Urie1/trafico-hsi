@@ -1,0 +1,87 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import FormBuilder from "@/components/FormBuilder";
+import FormTabs from "@/components/FormTabs.jsx";
+import { prisma } from "@/lib/prisma";
+import {
+  createForm,
+  DEFAULT_FORM_ID,
+  getFirstAccessibleForm,
+  listAllForms,
+} from "@/lib/forms";
+import { getUserFromRequest } from "@/lib/auth";
+
+const user = await getUserFromRequest(Astro);
+if (user?.role !== "admin") {
+  return Astro.redirect("/formularios");
+}
+
+let formId = Astro.url.searchParams.get("formId");
+let allForms = await listAllForms();
+
+if (!formId) {
+  const firstForm = await getFirstAccessibleForm(user);
+  if (firstForm) {
+    formId = firstForm.id;
+  } else {
+    const created = await createForm("Formulario principal");
+    formId = created.id;
+    allForms = await listAllForms();
+  }
+}
+
+const form = await prisma.form.findUnique({
+  where: { id: formId },
+  include: {
+    fields: {
+      orderBy: { order: "asc" },
+      include: { options: { orderBy: { order: "asc" } } },
+    },
+  },
+});
+
+if (!form) {
+  return Astro.redirect("/formularios");
+}
+
+const initialFields =
+  form.fields.map((f) => ({
+    id: f.id,
+    type: f.type,
+    label: f.label,
+    required: f.required,
+    order: f.order,
+    config: f.config,
+    options: f.options,
+  })) || [];
+
+const initialClients = await prisma.user.findMany({
+  where: { role: "client", active: true },
+  select: { id: true, displayName: true },
+});
+---
+
+<Layout title="Configuración">
+  <Navbar>
+    <section class="bg-gray-100">
+      <div class="mx-auto max-w-6xl px-6 pt-6">
+        <FormTabs
+          initialForms={allForms}
+          currentFormId={formId}
+          client:load
+        />
+      </div>
+
+      <FormBuilder
+        formId={form.id}
+        protectedFormId={DEFAULT_FORM_ID}
+      initialName={form.name || ""}
+      initialFields={initialFields}
+      initialSchema={form.schema || null}
+      initialClients={initialClients}
+      client:load
+    />
+    </section>
+  </Navbar>
+</Layout>

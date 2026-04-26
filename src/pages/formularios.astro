@@ -1,0 +1,23 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import FormsIndex from "@/components/FormsIndex.jsx";
+import { getUserFromRequest } from "@/lib/auth";
+import { DEFAULT_FORM_ID, listFormsForUser } from "@/lib/forms";
+
+const user = await getUserFromRequest(Astro);
+const forms = await listFormsForUser(user);
+const isAdmin = user?.role === "admin";
+---
+
+<Layout title="Formularios">
+  <Navbar>
+    <FormsIndex
+      initialForms={forms}
+      user={user}
+      isAdmin={isAdmin}
+      protectedFormId={DEFAULT_FORM_ID}
+      client:load
+    />
+  </Navbar>
+</Layout>

@@ -1,0 +1,21 @@
+---
+import { prisma } from "@/lib/prisma";
+import { getUserFromRequest } from "@/lib/auth";
+
+const { id } = Astro.params;
+
+const user = await getUserFromRequest(Astro);
+
+if (!user) return Astro.redirect(`/login?error=No autorizado`);
+if (user.role !== "admin") return Astro.redirect(`/usuarios?error=Prohibido`);
+
+try {
+  await prisma.user.delete({
+    where: { id },
+  });
+} catch (err) {
+  return Astro.redirect(`/usuarios?error=No encontrado`);
+}
+
+return Astro.redirect(`/usuarios`);
+---

@@ -1,0 +1,21 @@
+---
+import FormUsuario from "@/components/FormUsuario.jsx";
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import { getUserManagementContext } from "@/lib/userManagement";
+
+const { clienteCatalog, availableForms } = await getUserManagementContext();
+---
+
+<Layout title="Nuevo Usuario">
+  <Navbar>
+    <FormUsuario
+      id={null}
+      initialUser={null}
+      initialCatalog={clienteCatalog || null}
+      initialForms={availableForms}
+      initialAssignments={[]}
+      client:load
+    />
+  </Navbar>
+</Layout>

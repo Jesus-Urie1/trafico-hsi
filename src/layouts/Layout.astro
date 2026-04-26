@@ -1,0 +1,42 @@
+---
+import "../styles/global.css";
+import { getBrandingSettings } from "@/lib/branding";
+import BrandingRealtimeSync from "@/components/BrandingRealtimeSync.jsx";
+
+interface Props {
+  title: string;
+}
+import "@fontsource/outfit/500.css";
+import "@fontsource/manrope/300.css";
+const { title } = Astro.props;
+const branding = await getBrandingSettings();
+---
+
+<!doctype html>
+<html
+  lang="en"
+  style={`--brand-color:${branding.palette.primaryColor};--brand-strong:${branding.palette.strongColor};--brand-hover:${branding.palette.hoverColor};--brand-soft:${branding.palette.softColor};--brand-soft-border:${branding.palette.softBorderColor};`}
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="description" content="Astro description" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="icon" type="image/webp" href={branding.appIconUrl} />
+    <link rel="apple-touch-icon" href={`/api/branding/assets/icon-180.png?v=${branding.version}`} />
+    <link rel="manifest" href={`/api/branding/manifest.webmanifest?v=${branding.version}`} />
+    <meta name="theme-color" content={branding.primaryColor} />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Flow" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <BrandingRealtimeSync initialBranding={branding} client:load />
+    <slot />
+  </body>
+</html>
+<style is:global>
+  html {
+    font-family: "Manrope", sans-serif;
+  }
+</style>

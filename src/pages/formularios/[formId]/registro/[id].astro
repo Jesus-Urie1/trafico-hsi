@@ -1,0 +1,99 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import FormRegistro from "@/components/FormRegistro.jsx";
+import { prisma } from "@/lib/prisma";
+import { getUserFromRequest } from "@/lib/auth";
+import { getFormForUser } from "@/lib/forms";
+import { ensureFormResponseStageSchema } from "@/lib/formResponseStages";
+
+const { formId, id } = Astro.params;
+const user = await getUserFromRequest(Astro);
+const form = await getFormForUser(user, formId, {
+  include: {
+    fields: {
+      orderBy: { order: "asc" },
+      include: { options: { orderBy: { order: "asc" } } },
+    },
+  },
+});
+
+if (!form) {
+  return Astro.redirect("/formularios");
+}
+
+await ensureFormResponseStageSchema();
+
+const response = await prisma.formResponse.findUnique({
+  where: { id },
+  include: {
+    stageState: {
+      include: {
+        logs: {
+          orderBy: { startedAt: "asc" },
+        },
+      },
+    },
+  },
+});
+
+if (!response || response.formId !== formId) {
+  return Astro.redirect(`/formularios/${formId}/registros`);
+}
+
+const files = await prisma.file.findMany({
+  where: {
+    formResponseId: id,
+  },
+});
+
+const filesByField = files.reduce((acc, file) => {
+  acc[file.fieldId] ??= [];
+  acc[file.fieldId].push(file);
+  return acc;
+}, {});
+
+const initialValues = {};
+for (const f of form.fields) {
+  const raw = response?.data?.[f.id];
+
+  if (f.type === "file") {
+    initialValues[f.id] = {
+      existing: filesByField[f.id] || [],
+      pending: [],
+    };
+    continue;
+  }
+
+  if (f.type === "select" && f.config?.multiple) {
+    if (Array.isArray(raw)) initialValues[f.id] = raw;
+    else if (typeof raw === "string" && raw.trim()) initialValues[f.id] = [raw];
+    else initialValues[f.id] = [];
+    continue;
+  }
+
+  if (f.type === "chat") {
+    initialValues[f.id] = Array.isArray(raw) ? raw : [];
+    continue;
+  }
+
+  initialValues[f.id] = raw ?? "";
+}
+---
+
+<Layout title={`Registro | ${form.name || "Formulario"}`}>
+  <Navbar>
+    <FormRegistro
+      id={id}
+      formId={formId}
+      formName={form.name || "Formulario"}
+      formMode={form.accessMode}
+      user={user}
+      initialFields={form.fields}
+      initialValues={initialValues}
+      initialSchema={form.schema || null}
+      initialStageState={response.stageState || null}
+      client:load
+    />
+  </Navbar>
+</Layout>

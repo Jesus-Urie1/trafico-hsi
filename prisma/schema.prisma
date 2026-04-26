@@ -1,0 +1,568 @@
+generator client {
+  provider   = "prisma-client"
+  output     = "../generated/prisma"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/**
+ * =========================
+ * FORM
+ * =========================
+ */
+model Form {
+  id   String  @id
+  name String?
+
+  fields FormField[]
+  basicProcessTemplates    ProcessTemplate[] @relation("ProcessTemplateBasicForm")
+  advancedProcessTemplates ProcessTemplate[] @relation("ProcessTemplateAdvancedForm")
+
+  // 🔄 temporal (puedes quitarlo luego)
+  schema Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  responses   FormResponse[]
+  statusRules StatusRule[]
+  assignments FormAssignment[]
+}
+
+/**
+ * =========================
+ * FORM FIELD (TARJETAS)
+ * =========================
+ */
+model FormField {
+  id     String @id @default(uuid())
+  formId String
+  form   Form   @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  type     String
+  label    String
+  required Boolean @default(false)
+
+  order  Int
+  config Json
+
+  options FieldOption[]
+
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  fieldSequence FieldSequence?
+
+  @@index([formId])
+  @@index([formId, order])
+}
+
+/**
+ * =========================
+ * Estatus Rule
+ * =========================
+ */
+
+model StatusRule {
+  id     String @id @default(uuid())
+  formId String
+
+  title String // "Completado", "En tránsito", etc
+  color String? // para chip en tabla
+  order Int
+
+  conditions Json // array de fieldIds requeridos
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+}
+
+/**
+ * =========================
+ * OPTIONS (SELECT)
+ * =========================
+ */
+model FieldOption {
+  id      String    @id @default(uuid())
+  fieldId String
+  field   FormField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  label String
+  value String
+  color String?
+  order Int
+
+  @@index([fieldId])
+}
+
+/**
+ * =========================
+ * Sequence (TEXT)
+ * =========================
+ */
+
+model FieldSequence {
+  id      String @id @default(uuid())
+  fieldId String @unique
+  current Int
+
+  field FormField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  updatedAt DateTime @updatedAt
+}
+
+/**
+ * =========================
+ * RESPUESTAS
+ * =========================
+ */
+model FormResponse {
+  id     String  @id @default(uuid())
+  formId String
+  userId String?
+  data   Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  form                    Form            @relation(fields: [formId], references: [id])
+  user                    User?           @relation(fields: [userId], references: [id])
+  files                   File[]
+  stageState              FormResponseStageState?
+  stageLogs               FormResponseStageLog[]
+  basicProcessRecords     ProcessRecord[] @relation("ProcessRecordBasicResponse")
+  advancedProcessRecords  ProcessRecord[] @relation("ProcessRecordAdvancedResponse")
+
+  @@index([formId])
+  @@index([userId])
+}
+
+model FormResponseStageState {
+  id                String   @id @default(uuid())
+  formResponseId    String   @unique
+  currentStageId    String?
+  currentStageName  String?
+  currentStageColor String?
+  status            String   @default("running")
+  stageStartedAt    DateTime?
+  pausedAt          DateTime?
+  lastPauseNote     String?
+  completedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  formResponse FormResponse           @relation(fields: [formResponseId], references: [id], onDelete: Cascade)
+  logs         FormResponseStageLog[]
+
+  @@index([status])
+  @@index([currentStageId])
+}
+
+model FormResponseStageLog {
+  id             String   @id @default(uuid())
+  stageStateId   String
+  formResponseId String
+  stageId        String?
+  stageName      String?
+  stageColor     String?
+  type           String
+  note           String?
+  startedAt      DateTime @default(now())
+  endedAt        DateTime?
+  durationSeconds Int?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  stageState   FormResponseStageState @relation(fields: [stageStateId], references: [id], onDelete: Cascade)
+  formResponse FormResponse           @relation(fields: [formResponseId], references: [id], onDelete: Cascade)
+
+  @@index([stageStateId])
+  @@index([formResponseId])
+  @@index([stageId])
+  @@index([type])
+  @@index([startedAt])
+}
+
+/**
+ * =========================
+ * FILES
+ * =========================
+ */
+model File {
+  id             String  @id @default(uuid())
+  name           String
+  path           String
+  mime           String?
+  size           Int?
+  provider       String
+  fieldId        String
+  formResponseId String
+
+  createdAt DateTime @default(now())
+
+  FormResponse FormResponse @relation(fields: [formResponseId], references: [id], onDelete: Cascade)
+
+  @@index([formResponseId])
+}
+
+/**
+ * =========================
+ * USER
+ * =========================
+ */
+model User {
+  id                String   @id @default(uuid())
+  username          String   @unique
+  displayName       String
+  passwordHash      String
+  active            Boolean  @default(true)
+  role              String   @default("executive")
+  canViewAllRecords Boolean  @default(true)
+  clientName        String?
+  createdAt         DateTime @default(now())
+
+  formResponses   FormResponse[]
+  fcmTokens       FcmToken[]
+  notifications   Notification[]
+  formAssignments FormAssignment[]
+  createdProcessTemplates ProcessTemplate[] @relation("ProcessTemplateCreatedBy")
+  createdProcessRecords   ProcessRecord[]   @relation("ProcessRecordCreatedBy")
+  assignedProcessRecords  ProcessRecord[]   @relation("ProcessRecordAssignedTo")
+  processStageLogs        ProcessStageLog[]
+}
+
+model FormAssignment {
+  formId    String
+  userId    String
+  mode      String   @default("view")
+  createdAt DateTime @default(now())
+
+  form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([formId, userId])
+  @@index([userId])
+}
+
+/**
+ * =========================
+ * ALERTAS
+ * =========================
+ */
+model AlertConfig {
+  id       String  @id @default(cuid())
+  formId   String
+  fieldId  String
+  enabled  Boolean @default(false)
+  daysLate Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([formId, fieldId])
+}
+
+/**
+ * =========================
+ * FCM
+ * =========================
+ */
+model FcmToken {
+  id       String  @id @default(uuid())
+  token    String  @unique
+  platform String  @default("web")
+  active   Boolean @default(true)
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([token])
+  @@index([userId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  type      String // reference-created | reference-assigned | ...
+  title     String
+  body      String
+  data      Json?
+  userId    String? // destinatario
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+/**
+ * =========================
+ * INVENTARIO
+ * =========================
+ */
+model InventoryAsset {
+  id             String   @id @default(uuid())
+  agentId        String   @unique
+  hostname       String?
+  username       String?
+  displayName    String?
+  email          String?
+  clientName     String?
+  area           String?
+  position       String?
+  ipAddress      String?
+  macAddress     String?
+  manufacturer   String?
+  model          String?
+  serialNumber   String?
+  processor      String?
+  ramGb          Float?
+  ram            Json?
+  disks          Json?
+  osName         String?
+  osVersion      String?
+  osBuild        String?
+  officeVersion  String?
+  antivirusName  String?
+  antivirusState String?
+  wazuhStatus    String?
+  zabbixStatus   String?
+  status         String   @default("Detectado")
+  source         String   @default("windows-agent")
+  raw            Json?
+  manual         Json?
+  lastSeen       DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([hostname])
+  @@index([clientName])
+  @@index([lastSeen])
+}
+
+/**
+ * =========================
+ * ALMACENAMIENTO FLOW HSI
+ * =========================
+ */
+model StorageProvider {
+  id         String   @id @default(uuid())
+  name       String
+  type       String   @default("local")
+  rootPath   String
+  readOnly   Boolean  @default(false)
+  quotaBytes BigInt?
+  enabled    Boolean  @default(true)
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  events StorageEvent[]
+  trash  StorageTrash[]
+  access StorageAccess[]
+  index  StorageIndex[]
+
+  @@index([enabled])
+}
+
+model StorageIndex {
+  id        String    @id @default(uuid())
+  storageId String
+  path      String
+  name      String
+  extension String?
+  type      String
+  size      BigInt?
+  updatedAt DateTime?
+  indexedAt DateTime  @default(now())
+
+  storage StorageProvider @relation(fields: [storageId], references: [id], onDelete: Cascade)
+
+  @@unique([storageId, path])
+  @@index([storageId])
+  @@index([name])
+  @@index([extension])
+  @@index([type])
+}
+
+model StorageAccess {
+  id           String   @id @default(uuid())
+  storageId    String
+  subjectType  String
+  subjectValue String
+  mode         String   @default("read")
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  storage StorageProvider @relation(fields: [storageId], references: [id], onDelete: Cascade)
+
+  @@unique([storageId, subjectType, subjectValue])
+  @@index([storageId])
+}
+
+model StorageTrash {
+  id                   String    @id @default(uuid())
+  storageId            String
+  originalPath         String
+  trashPath            String
+  type                 String
+  size                 BigInt?
+  deletedBy            String?
+  deletedAt            DateTime  @default(now())
+  restoredAt           DateTime?
+  permanentlyDeletedAt DateTime?
+
+  storage StorageProvider @relation(fields: [storageId], references: [id], onDelete: Cascade)
+
+  @@index([storageId])
+  @@index([deletedAt])
+}
+
+model StorageEvent {
+  id         String   @id @default(uuid())
+  storageId  String
+  action     String
+  userId     String?
+  targetPath String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  storage StorageProvider @relation(fields: [storageId], references: [id], onDelete: Cascade)
+
+  @@index([storageId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+/**
+ * =========================
+ * PROCESOS Y TIEMPOS
+ * =========================
+ */
+model ProcessTemplate {
+  id             String   @id @default(uuid())
+  code           String?  @unique
+  name           String
+  description    String?
+  moduleKey      String?
+  isActive       Boolean  @default(true)
+  basicFormId    String?
+  advancedFormId String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  basicForm    Form?          @relation("ProcessTemplateBasicForm", fields: [basicFormId], references: [id], onDelete: SetNull)
+  advancedForm Form?          @relation("ProcessTemplateAdvancedForm", fields: [advancedFormId], references: [id], onDelete: SetNull)
+  createdBy    User?          @relation("ProcessTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  stages       ProcessStage[]
+  records      ProcessRecord[]
+
+  @@index([isActive])
+  @@index([moduleKey])
+  @@index([basicFormId])
+  @@index([advancedFormId])
+  @@index([createdById])
+}
+
+model ProcessStage {
+  id               String   @id @default(uuid())
+  templateId       String
+  name             String
+  description      String?
+  stageType        String   @default("operativa")
+  position         Int
+  color            String?
+  slaMinutes       Int?
+  requiresComment  Boolean  @default(false)
+  requiresAssignee Boolean  @default(false)
+  allowBackwards   Boolean  @default(false)
+  isTerminal       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  template       ProcessTemplate   @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  currentRecords ProcessRecord[]   @relation("ProcessRecordCurrentStage")
+  logs           ProcessStageLog[]
+
+  @@index([templateId])
+  @@index([templateId, position])
+  @@unique([templateId, name])
+}
+
+model ProcessRecord {
+  id                    String   @id @default(uuid())
+  templateId            String
+  recordNumber          String?
+  title                 String
+  status                String   @default("open")
+  priority              String?
+  customerName          String?
+  currentStageId        String?
+  currentAssigneeId     String?
+  createdById           String?
+  basicResponseId       String?
+  advancedResponseId    String?
+  openedAt              DateTime @default(now())
+  startedAt             DateTime?
+  closedAt              DateTime?
+  pausedAt              DateTime?
+  totalMinutes          Int      @default(0)
+  activeMinutes         Int      @default(0)
+  waitingMinutes        Int      @default(0)
+  advancedFormCompleted Boolean  @default(false)
+  metadata              Json?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  template         ProcessTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  currentStage     ProcessStage?   @relation("ProcessRecordCurrentStage", fields: [currentStageId], references: [id], onDelete: SetNull)
+  currentAssignee  User?           @relation("ProcessRecordAssignedTo", fields: [currentAssigneeId], references: [id], onDelete: SetNull)
+  createdBy        User?           @relation("ProcessRecordCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  basicResponse    FormResponse?   @relation("ProcessRecordBasicResponse", fields: [basicResponseId], references: [id], onDelete: SetNull)
+  advancedResponse FormResponse?   @relation("ProcessRecordAdvancedResponse", fields: [advancedResponseId], references: [id], onDelete: SetNull)
+  stageLogs        ProcessStageLog[]
+
+  @@unique([templateId, recordNumber])
+  @@index([templateId])
+  @@index([status])
+  @@index([currentStageId])
+  @@index([currentAssigneeId])
+  @@index([createdById])
+  @@index([basicResponseId])
+  @@index([advancedResponseId])
+  @@index([openedAt])
+  @@index([closedAt])
+}
+
+model ProcessStageLog {
+  id              String   @id @default(uuid())
+  recordId        String
+  stageId         String
+  userId          String?
+  transitionType  String   @default("entered")
+  comment         String?
+  enteredAt       DateTime @default(now())
+  exitedAt        DateTime?
+  durationMinutes Int?
+  metadata        Json?
+  createdAt       DateTime @default(now())
+
+  record ProcessRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  stage  ProcessStage  @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  user   User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([recordId])
+  @@index([stageId])
+  @@index([userId])
+  @@index([enteredAt])
+}

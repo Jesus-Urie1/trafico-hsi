@@ -1,0 +1,72 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import RegistrosTable from "@/components/RegistrosTable.jsx";
+import { prisma } from "@/lib/prisma";
+import { getUserFromRequest } from "@/lib/auth";
+import { getFormForUser } from "@/lib/forms";
+import { ensureFormResponseStageSchema } from "@/lib/formResponseStages";
+
+const { formId } = Astro.params;
+const user = await getUserFromRequest(Astro);
+const form = await getFormForUser(user, formId, {
+  include: {
+    fields: {
+      orderBy: { order: "asc" },
+      include: { options: { orderBy: { order: "asc" } } },
+    },
+  },
+});
+
+if (!form) {
+  return Astro.redirect("/formularios");
+}
+
+await ensureFormResponseStageSchema();
+
+let responses = await prisma.formResponse.findMany({
+  where: { formId },
+  include: {
+    stageState: true,
+  },
+  orderBy: { createdAt: "desc" },
+});
+
+if (user?.role === "client") {
+  const dbUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { clientName: true },
+  });
+
+  const clienteField = form.fields.find(
+    (f) => f.type === "select" && f.label.trim().toLowerCase() === "cliente",
+  );
+
+  if (clienteField && dbUser?.clientName) {
+    responses = responses.filter(
+      (r) => r.data?.[clienteField.id] === dbUser.clientName,
+    );
+  } else {
+    responses = [];
+  }
+}
+
+if (user?.role === "executive" && user?.canViewAllRecords === false) {
+  responses = responses.filter((r) => r.userId === user.id);
+}
+---
+
+<Layout title={`Registros | ${form.name || "Formulario"}`}>
+  <Navbar>
+    <RegistrosTable
+      user={user}
+      formId={formId}
+      formName={form.name || "Formulario"}
+      formMode={form.accessMode}
+      initialFields={form.fields}
+      initialRows={responses}
+      initialSchema={form.schema || null}
+      client:load
+    />
+  </Navbar>
+</Layout>

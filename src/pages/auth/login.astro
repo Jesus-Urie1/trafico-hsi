@@ -1,0 +1,108 @@
+---
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { prisma } from "@/lib/prisma";
+import { ensureUserAccessSchema, listFormsForUser } from "@/lib/forms";
+
+const search = new URL(Astro.request.url).searchParams;
+const user = search.get("user");
+const password = search.get("password");
+const fcmToken = search.get("fcm");
+if (!user || !password) {
+  return Astro.redirect(`/login?error=Datos incompletos`);
+}
+
+let payload = null;
+
+try {
+  // =============================
+  // ADMIN .ENV (super admin)
+  // =============================
+  if (
+    user === import.meta.env.ADMIN_USER &&
+    password === import.meta.env.ADMIN_PASSWORD
+  ) {
+    payload = {
+      id: "admin",
+      username: user,
+      role: "admin",
+      canViewAllRecords: true,
+      clientName: null,
+    };
+
+    if (fcmToken) {
+      await prisma.fcmToken.updateMany({
+        where: { token: fcmToken },
+        data: {
+          active: true,
+          userId: null,
+          platform: "web-admin",
+        },
+      });
+    }
+  } else {
+    // =============================
+    // USUARIO BD
+    // =============================
+    await ensureUserAccessSchema();
+
+    const dbUser = await prisma.user.findUnique({
+      where: { username: user },
+    });
+
+    if (!dbUser) {
+      return Astro.redirect(`/login?error=Datos incorrectos`);
+    }
+
+    if (!dbUser.active) {
+      return Astro.redirect(`/login?error=Usuario desactivado`);
+    }
+
+    const validPass = await bcrypt.compare(password, dbUser.passwordHash);
+    if (!validPass) {
+      return Astro.redirect(`/login?error=Datos incorrectos`);
+    }
+
+    payload = {
+      id: dbUser.id,
+      username: dbUser.username,
+      role: dbUser.role,
+      canViewAllRecords: dbUser.canViewAllRecords,
+      clientName: dbUser.clientName || null,
+      displayName: dbUser.displayName,
+    };
+
+    if (fcmToken) {
+      await prisma.fcmToken.updateMany({
+        where: { token: fcmToken },
+        data: {
+          active: true,
+          userId: payload.id,
+          platform: "web",
+        },
+      });
+    }
+  }
+
+  // =============================
+  // JWT
+  // =============================
+  const token = jwt.sign(payload, import.meta.env.JWT_SECRET, {
+    expiresIn: import.meta.env.JWT_EXPIRES || "1d",
+  });
+  const accessibleForms = payload.role === "admin" ? [true] : await listFormsForUser(payload);
+  const redirectTo = accessibleForms.length ? "/formularios" : "/almacenamiento";
+
+  // Set-Cookie y redirigimos
+  return new Response(null, {
+    status: 302,
+    headers: {
+      "Set-Cookie": `token=${token}; HttpOnly; Path=/; SameSite=Lax`,
+      Location: redirectTo,
+    },
+  });
+} catch (err) {
+  console.error("LOGIN ERROR:", err);
+  return Astro.redirect(`/login?error=Error interno`);
+}
+---

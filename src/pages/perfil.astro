@@ -1,0 +1,70 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import { getUserFromRequest } from "@/lib/auth";
+
+const user = await getUserFromRequest(Astro);
+
+if (!user) {
+  return Astro.redirect("/login");
+}
+---
+
+<Layout title="Perfil">
+  <Navbar>
+    <section class="h-full flex justify-center items-center bg-gray-100 p-6 w-">
+      <div
+        class="w-full max-w-3xl bg-white rounded-xl shadow-md overflow-hidden"
+      >
+        <div class="p-6 border-b">
+          <h1 class="text-3xl font-semibold text-[#4F7FA6]">Mi perfil</h1>
+          <p class="text-sm text-gray-500">Información de tu cuenta</p>
+        </div>
+
+        <div class="p-6 space-y-6 text-sm text-gray-700">
+          <div>
+            <p class="text-xs text-gray-400 uppercase">Nombre</p>
+            <p class="font-medium text-lg">{user.displayName || "—"}</p>
+          </div>
+
+          <div>
+            <p class="text-xs text-gray-400 uppercase">Usuario</p>
+            <p class="font-medium">{user.username}</p>
+          </div>
+
+          <div>
+            <p class="text-xs text-gray-400 uppercase">Rol</p>
+            <p class="font-medium capitalize">
+              {user.role === "client" ? "Cliente" : "Ejecutivo"}
+            </p>
+          </div>
+
+          {
+            user.role === "client" && (
+              <div>
+                <p class="text-xs text-gray-400 uppercase">Cliente</p>
+                <p class="font-medium">{user.clientName || "—"}</p>
+              </div>
+            )
+          }
+
+          <div>
+            <p class="text-xs text-gray-400 uppercase">ID</p>
+            <p class="font-mono text-xs break-all">{user.id}</p>
+          </div>
+        </div>
+
+        <div class="p-6 border-t bg-gray-50">
+          <form method="post" action="/logout">
+            <button
+              type="submit"
+              class="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-lg font-medium transition"
+            >
+              Cerrar sesión
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </Navbar>
+</Layout>

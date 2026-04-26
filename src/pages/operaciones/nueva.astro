@@ -1,0 +1,84 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import FormRegistro from "@/components/FormRegistro.jsx";
+import { getUserFromRequest } from "@/lib/auth";
+import { ensureReferencesForm, REFERENCES_FORM_ID } from "@/lib/referenceForm";
+import { getFormForUser } from "@/lib/forms";
+import { createInitialFormResponse } from "@/lib/formResponses";
+import { normalizeFormSchema } from "@/lib/formStages";
+
+const user = await getUserFromRequest(Astro);
+
+if (user?.role === "client") {
+  return Astro.redirect("/operaciones");
+}
+
+await ensureReferencesForm();
+
+const form = await getFormForUser(user, REFERENCES_FORM_ID, {
+  include: {
+    fields: {
+      orderBy: { order: "asc" },
+      include: { options: { orderBy: { order: "asc" } } },
+    },
+  },
+});
+
+if (!form) {
+  return Astro.redirect("/formularios");
+}
+
+if (form.accessMode !== "edit") {
+  return Astro.redirect("/operaciones");
+}
+
+const schema = normalizeFormSchema(form.schema);
+
+if (schema.stages.length > 0) {
+  const created = await createInitialFormResponse({
+    form,
+    actor: user,
+  });
+
+  return Astro.redirect(`/operaciones/${created.response.id}`);
+}
+
+const initialValues = {};
+for (const field of form.fields) {
+  if (field.type === "file") {
+    initialValues[field.id] = { existing: [], pending: [] };
+    continue;
+  }
+
+  if (field.type === "select" && field.config?.multiple) {
+    initialValues[field.id] = [];
+    continue;
+  }
+
+  if (field.type === "chat") {
+    initialValues[field.id] = [];
+    continue;
+  }
+
+  initialValues[field.id] = "";
+}
+
+---
+
+<Layout title="Nueva referencia">
+  <Navbar>
+    <FormRegistro
+      formId={REFERENCES_FORM_ID}
+      formName={form.name || "Referencias"}
+      formMode={form.accessMode}
+      user={user}
+      initialFields={form.fields}
+      initialValues={initialValues}
+      successRedirect="/operaciones"
+      newTitle="Nueva referencia"
+      detailTitle="Detalle de referencia"
+      client:load
+    />
+  </Navbar>
+</Layout>

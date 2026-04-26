@@ -1,0 +1,44 @@
+---
+import MenuMobile from "@/components/MenuMobile";
+import MenuSidebar from "@/components/MenuSidebar";
+import { getUserFromRequest } from "@/lib/auth";
+import { getUnreadNotificationCount } from "@/lib/notifications";
+import { getBrandingSettings } from "@/lib/branding";
+import { listFormsForUser } from "@/lib/forms";
+
+// Ruta actual
+const currentRoute = Astro.url.pathname.split("/").filter(Boolean)[0] || "formularios";
+
+// Obtener usuario desde el server
+const user = await getUserFromRequest(Astro);
+const unreadNotifications = user
+  ? await getUnreadNotificationCount(Astro)
+  : 0;
+const accessibleForms = user ? await listFormsForUser(user) : [];
+const hasFormAccess = user?.role === "admin" || accessibleForms.length > 0;
+const branding = await getBrandingSettings();
+---
+
+<div class="flex h-screen w-screen overflow-hidden">
+  <MenuSidebar
+    active={currentRoute}
+    user={user}
+    initialUnreadCount={unreadNotifications}
+    hasFormAccess={hasFormAccess}
+    branding={branding}
+    client:load
+  />
+  <main class="flex-1 relative overflow-y-auto pb-20 md:pb-0">
+    <slot />
+  </main>
+  <div class="md:hidden">
+    <MenuMobile
+      active={currentRoute}
+      user={user}
+      initialUnreadCount={unreadNotifications}
+      hasFormAccess={hasFormAccess}
+      branding={branding}
+      client:load
+    />
+  </div>
+</div>

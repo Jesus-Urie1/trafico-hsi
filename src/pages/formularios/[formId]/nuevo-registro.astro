@@ -1,0 +1,74 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import FormRegistro from "@/components/FormRegistro.jsx";
+import { getUserFromRequest } from "@/lib/auth";
+import { getFormForUser } from "@/lib/forms";
+import { createInitialFormResponse } from "@/lib/formResponses";
+import { normalizeFormSchema } from "@/lib/formStages";
+
+const { formId } = Astro.params;
+const user = await getUserFromRequest(Astro);
+const form = await getFormForUser(user, formId, {
+  include: {
+    fields: {
+      orderBy: { order: "asc" },
+      include: { options: { orderBy: { order: "asc" } } },
+    },
+  },
+});
+
+if (!form) {
+  return Astro.redirect("/formularios");
+}
+
+if (form.accessMode !== "edit") {
+  return Astro.redirect(`/formularios/${formId}/registros`);
+}
+
+const schema = normalizeFormSchema(form.schema);
+
+if (schema.stages.length > 0) {
+  const created = await createInitialFormResponse({
+    form,
+    actor: user,
+  });
+
+  return Astro.redirect(`/formularios/${formId}/registro/${created.response.id}`);
+}
+
+const initialValues = {};
+for (const f of form.fields) {
+  if (f.type === "file") {
+    initialValues[f.id] = [];
+    continue;
+  }
+
+  if (f.type === "select" && f.config?.multiple) {
+    initialValues[f.id] = [];
+    continue;
+  }
+
+  if (f.type === "chat") {
+    initialValues[f.id] = [];
+    continue;
+  }
+
+  initialValues[f.id] = "";
+}
+
+---
+
+<Layout title={`Nuevo registro | ${form.name || "Formulario"}`}>
+  <Navbar>
+    <FormRegistro
+      formId={formId}
+      formName={form.name || "Formulario"}
+      formMode={form.accessMode}
+      user={user}
+      initialFields={form.fields}
+      initialValues={initialValues}
+      client:load
+    />
+  </Navbar>
+</Layout>

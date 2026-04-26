@@ -1,0 +1,28 @@
+---
+import {
+  createManagedUser,
+  getUserManagementContext,
+  normalizeManagedUserInput,
+} from "@/lib/userManagement";
+
+const url = new URL(Astro.request.url);
+const json = url.searchParams.get("data");
+
+if (!json) return Astro.redirect(`/usuarios?error=Datos incompletos`);
+
+const body = JSON.parse(json);
+const context = await getUserManagementContext();
+
+try {
+  const payload = normalizeManagedUserInput(body, context);
+  await createManagedUser(payload);
+} catch (error) {
+  return Astro.redirect(
+    `/usuarios?error=${encodeURIComponent(
+      error?.message || "No se pudo crear el usuario",
+    )}`,
+  );
+}
+
+return Astro.redirect(`/usuarios`);
+---

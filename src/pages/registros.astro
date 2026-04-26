@@ -1,0 +1,13 @@
+---
+import { getFirstAccessibleForm } from "@/lib/forms";
+import { getUserFromRequest } from "@/lib/auth";
+
+const user = await getUserFromRequest(Astro);
+const firstForm = await getFirstAccessibleForm(user);
+
+if (!firstForm) {
+  return Astro.redirect("/formularios");
+}
+
+return Astro.redirect(`/formularios/${firstForm.id}/registros`);
+---

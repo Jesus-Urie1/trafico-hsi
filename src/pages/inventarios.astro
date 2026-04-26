@@ -1,0 +1,18 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import InventoryCanvas from "@/components/InventoryCanvas.jsx";
+import { getUserFromRequest } from "@/lib/auth";
+
+const user = await getUserFromRequest(Astro);
+
+if (!user) {
+  return Astro.redirect("/login");
+}
+---
+
+<Layout title="Inventarios">
+  <Navbar>
+    <InventoryCanvas client:load />
+  </Navbar>
+</Layout>

@@ -1,0 +1,45 @@
+---
+import UsuariosTable from "@/components/UsuariosTable.jsx";
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import { prisma } from "@/lib/prisma";
+import { getUserManagementContext } from "@/lib/userManagement";
+import { ensureUserAccessSchema, listFormAssignmentsForUser } from "@/lib/forms";
+
+await ensureUserAccessSchema();
+
+const users = await prisma.user.findMany({
+  select: {
+    id: true,
+    username: true,
+    displayName: true,
+    role: true,
+    canViewAllRecords: true,
+    clientName: true,
+    createdAt: true,
+  },
+  orderBy: { createdAt: "desc" },
+});
+
+const { clienteCatalog, availableForms } = await getUserManagementContext();
+const exportUsers = await Promise.all(
+  users
+    .filter((user) => user.role !== "admin")
+    .map(async (user) => ({
+      ...user,
+      formAssignments: await listFormAssignmentsForUser(user.id),
+    })),
+);
+---
+
+<Layout title="Usuarios">
+  <Navbar>
+    <UsuariosTable
+      initialUsers={users}
+      initialExportUsers={exportUsers}
+      availableForms={availableForms}
+      clienteOptions={clienteCatalog?.options || []}
+      client:load
+    />
+  </Navbar>
+</Layout>

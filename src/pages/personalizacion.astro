@@ -1,0 +1,21 @@
+---
+import BrandingSettingsForm from "@/components/BrandingSettingsForm.jsx";
+import Layout from "@/layouts/Layout.astro";
+import Navbar from "@/layouts/Navbar.astro";
+import { getUserFromRequest } from "@/lib/auth";
+import { getBrandingSettings } from "@/lib/branding";
+
+const user = await getUserFromRequest(Astro);
+
+if (user?.role !== "admin") {
+  return Astro.redirect("/formularios");
+}
+
+const branding = await getBrandingSettings();
+---
+
+<Layout title="Personalización">
+  <Navbar>
+    <BrandingSettingsForm initialBranding={branding} client:load />
+  </Navbar>
+</Layout>
